@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Movie Planner — AI 코어 프로젝트</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --primary: #2563eb;
+        --primary-dark: #1d4ed8;
+        --text: #1e293b;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --warn-bg: #fef3c7;
+        --warn-text: #92400e;
+        --err-bg: #fee2e2;
+        --err-text: #991b1b;
+        --replan-bg: #ede9fe;
+        --replan-text: #5b21b6;
+        --ok-bg: #dcfce7;
+        --ok-text: #166534;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      header {
+        background: #0f172a;
+        color: #fff;
+        padding: 14px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      header h1 { margin: 0; font-size: 18px; }
+      .tabs { display: flex; gap: 8px; }
+      .tab-btn {
+        background: #1e293b;
+        color: #cbd5e1;
+        border: 1px solid #334155;
+        padding: 8px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+      .container { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+      .panel { display: none; }
+      .panel.active { display: block; }
+      .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+      @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      }
+      .card h2 { margin: 0 0 12px; font-size: 16px; }
+      .chat-box {
+        height: 430px;
+        overflow-y: auto;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        background: #f8fafc;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .msg {
+        max-width: 85%;
+        padding: 10px 14px;
+        border-radius: 10px;
+        line-height: 1.55;
+        font-size: 14px;
+        word-break: keep-all;
+      }
+      .msg.user {
+        align-self: flex-end;
+        background: var(--primary);
+        color: #fff;
+        white-space: pre-wrap;
+      }
+      .msg.bot {
+        align-self: flex-start;
+        background: #fff;
+        border: 1px solid var(--border);
+      }
+      .msg.bot p { margin: 0 0 8px; }
+      .msg.bot p:last-child { margin-bottom: 0; }
+      .msg.bot ul, .msg.bot ol { margin: 4px 0 8px; padding-left: 20px; }
+      .msg.bot li { margin-bottom: 4px; }
+      .msg.bot h3, .msg.bot h4 { margin: 8px 0 4px; font-size: 15px; }
+      .msg.bot code {
+        background: #f1f5f9;
+        color: #0f172a;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+      }
+      .msg.bot a {
+        color: var(--primary);
+        text-decoration: underline;
+        word-break: break-all;
+      }
+      .chat-input-row { display: flex; gap: 8px; margin-top: 10px; }
+      input, select {
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .chat-input-row input { flex: 1; }
+      button.btn {
+        background: var(--primary);
+        color: #fff;
+        border: none;
+        padding: 10px 16px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button.btn:hover { background: var(--primary-dark); }
+      button.btn-sm { padding: 6px 10px; font-size: 12px; }
+      button.btn-ghost { background: #e2e8f0; color: #1e293b; }
+      button.btn-danger { background: #dc2626; color: #fff; }
+      .banner {
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+        font-size: 13px;
+      }
+      .banner.warn { background: var(--warn-bg); color: var(--warn-text); }
+      .banner.err { background: var(--err-bg); color: var(--err-text); }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+      .badge.fail { background: var(--err-bg); color: var(--err-text); }
+      .badge.replan { background: var(--replan-bg); color: var(--replan-text); }
+      .badge.step { background: #e0f2fe; color: #075985; }
+      .trace-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+      .trace-item {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+      }
+      .trace-item.replan-highlight { border-left: 4px solid #7c3aed; background: #faf5ff; }
+      .rec-card {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        margin-top: 8px;
+        background: #f8fafc;
+      }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+      th { background: #f8fafc; color: var(--muted); font-size: 12px; }
+      .form-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .status-bar { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Movie Planner — Agent 기반 영화 관람 플래너</h1>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('chat', this)">대화 & 실행 추적</button>
+        <button class="tab-btn" onclick="switchTab('plans', this)">관람 계획 관리</button>
+        <button class="tab-btn" onclick="switchTab('logs', this)">실행 로그 조회</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <!-- 1. 대화 화면 & 실행 과정 시각화 (F3018 ~ F3019) -->
+      <section id="tab-chat" class="panel active">
+        <div class="grid-2">
+          <div class="card">
+            <div class="status-bar">
+              <span>세션 ID: <strong id="sessionLabel"></strong></span>
+              <div>
+                <span id="loadingIndicator" style="display:none; color:#2563eb; font-weight:700;">⏳ Agent 처리 중...</span>
+                <button class="btn btn-sm btn-ghost" onclick="resetSession()">새 대화</button>
+              </div>
+            </div>
+            <div id="chatAlert"></div>
+            <div id="chatBox" class="chat-box">
+              <div class="msg bot">안녕하세요! 예: "토요일 3시 이후 강남에서 영화 보고 7시 전에 끝내고 싶어"처럼 말씀해 주세요.</div>
+            </div>
+            <div class="chat-input-row">
+              <input id="chatInput" placeholder="예: 토요일 3시 이후 강남에서 영화 보고 7시 전에 끝내고 싶어" onkeydown="if(event.key==='Enter') sendMessage()" />
+              <button class="btn" onclick="sendMessage()">전송</button>
+            </div>
+            <div id="recArea" style="margin-top:12px;"></div>
+          </div>
+
+          <div class="card">
+            <h2>실행 단계 및 Tool 호출 이력 (F3019)</h2>
+            <div id="conditionSummary" class="banner warn" style="display:none;"></div>
+            <div id="traceList" class="trace-list">
+              <div style="color:#64748b; font-size:13px;">대화를 시작하면 분석 → 계획 → 실행 → 판단 → 응답 단계와 재계획 지점이 순서대로 표시됩니다.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 관람 계획 관리 화면 (F3015 ~ F3016) -->
+      <section id="tab-plans" class="panel">
+        <div class="card">
+          <h2>관람 계획 등록 / 수정</h2>
+          <div id="planAlert"></div>
+          <input type="hidden" id="editPlanId" />
+          <div class="form-row">
+            <input id="planMovieNm" placeholder="영화 제목 (필수)" />
+            <input id="planDate" type="date" />
+            <input id="planStart" type="time" />
+            <input id="planEnd" type="time" />
+            <input id="planTheater" placeholder="영화관 (선택)" />
+            <button class="btn" id="savePlanBtn" onclick="submitPlan()">계획 저장</button>
+            <button class="btn btn-ghost" id="cancelEditBtn" style="display:none;" onclick="clearPlanForm()">취소</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>영화명</th>
+                <th>관람 날짜</th>
+                <th>시간</th>
+                <th>영화관</th>
+                <th>생성 일시</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="plansBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. 실행 로그 조회 화면 (F3014) -->
+      <section id="tab-logs" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>세션별 실행 로그 목록</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>세션 ID</th>
+                  <th>이벤트 수</th>
+                  <th>재계획</th>
+                  <th>마지막 실행</th>
+                  <th>조회/삭제</th>
+                </tr>
+              </thead>
+              <tbody id="logSessionsBody"></tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h2>세션 실행 상세 로그 (순서대로)</h2>
+            <div id="logDetailBox" class="trace-list">
+              <div style="color:#64748b; font-size:13px;">왼쪽 목록에서 세션을 선택하세요.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      const API_BASE = window.location.port === "8000" ? "" : "http://localhost:8000";
+      let sessionId = "session-" + Math.random().toString(36).slice(2, 8);
+      document.getElementById("sessionLabel").textContent = sessionId;
+
+      function switchTab(name, btn) {
+        document.querySelectorAll(".panel").forEach((el) => el.classList.remove("active"));
+        document.querySelectorAll(".tab-btn").forEach((el) => el.classList.remove("active"));
+        document.getElementById("tab-" + name).classList.add("active");
+        btn.classList.add("active");
+        if (name === "plans") loadPlans();
+        if (name === "logs") loadLogSessions();
+      }
+
+      function resetSession() {
+        sessionId = "session-" + Math.random().toString(36).slice(2, 8);
+        document.getElementById("sessionLabel").textContent = sessionId;
+        document.getElementById("chatBox").innerHTML =
+          '<div class="msg bot">새 대화가 시작되었습니다. 관람 희망 조건을 입력해 주세요.</div>';
+        document.getElementById("traceList").innerHTML = "";
+        document.getElementById("recArea").innerHTML = "";
+        document.getElementById("chatAlert").innerHTML = "";
+        document.getElementById("conditionSummary").style.display = "none";
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatInlineMarkdown(escapedLine) {
+        return escapedLine
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*(.+?)\*/g, "<em>$1</em>")
+          .replace(
+            /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+            '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+          )
+          .replace(
+            /(^|[^"=])(https?:\/\/[^\s<)]+)/g,
+            '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>'
+          );
+      }
+
+      function renderMarkdown(rawText) {
+        const lines = escapeHtml(rawText).split(/\r?\n/);
+        const html = [];
+        let inUl = false;
+        let inOl = false;
+
+        const closeLists = () => {
+          if (inUl) { html.push("</ul>"); inUl = false; }
+          if (inOl) { html.push("</ol>"); inOl = false; }
+        };
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+
+          if (!trimmed) {
+            closeLists();
+            continue;
+          }
+
+          if (trimmed.startsWith("### ")) {
+            closeLists();
+            html.push(`<h4>${formatInlineMarkdown(trimmed.slice(4))}</h4>`);
+          } else if (trimmed.startsWith("## ") || trimmed.startsWith("# ")) {
+            closeLists();
+            const content = trimmed.replace(/^#{1,3}\s+/, "");
+            html.push(`<h3>${formatInlineMarkdown(content)}</h3>`);
+          } else if (/^[-*]\s+/.test(trimmed)) {
+            if (inOl) { html.push("</ol>"); inOl = false; }
+            if (!inUl) { html.push("<ul>"); inUl = true; }
+            html.push(`<li>${formatInlineMarkdown(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
+          } else if (/^\d+\.\s+/.test(trimmed)) {
+            if (inUl) { html.push("</ul>"); inUl = false; }
+            if (!inOl) { html.push("<ol>"); inOl = true; }
+            html.push(`<li>${formatInlineMarkdown(trimmed.replace(/^\d+\.\s+/, ""))}</li>`);
+          } else {
+            closeLists();
+            html.push(`<p>${formatInlineMarkdown(trimmed)}</p>`);
+          }
+        }
+        closeLists();
+        return html.join("");
+      }
+
+      function appendMsg(role, text) {
+        const box = document.getElementById("chatBox");
+        const div = document.createElement("div");
+        div.className = "msg " + role;
+        if (role === "bot") {
+          div.innerHTML = renderMarkdown(text);
+        } else {
+          div.textContent = text;
+        }
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      async function sendMessage() {
+        const input = document.getElementById("chatInput");
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        appendMsg("user", text);
+
+        const loader = document.getElementById("loadingIndicator");
+        const alertBox = document.getElementById("chatAlert");
+        loader.style.display = "inline";
+        alertBox.innerHTML = "";
+
+        try {
+          const res = await fetch(`${API_BASE}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sessionId, message: text }),
+          });
+          if (!res.ok) throw new Error("서버 응답 오류");
+          const data = await res.json();
+          appendMsg("bot", data.reply);
+
+          if (data.warnings && data.warnings.length > 0) {
+            alertBox.innerHTML = data.warnings
+              .map((w) => `<div class="banner err">[${w.code}] ${w.message}</div>`)
+              .join("");
+          }
+
+          const condBox = document.getElementById("conditionSummary");
+          if (data.extracted_conditions && Object.keys(data.extracted_conditions).length > 0) {
+            const c = data.extracted_conditions;
+            condBox.style.display = "block";
+            condBox.textContent =
+              `추출 조건 — 날짜: ${c.watch_date || "미정"} | 시작 이후: ${c.start_after || "미정"} | ` +
+              `종료 이전: ${c.end_before || "미정"} | 지역: ${c.region || "미정"} | 재계획: ${data.replan_count}회`;
+          }
+
+          renderTrace(data.execution_trace || []);
+          renderRecommendations(data.recommendations || [], data.extracted_conditions || {}, data.theaters || []);
+        } catch (err) {
+          alertBox.innerHTML =
+            '<div class="banner err">백엔드 서버와 통신할 수 없습니다. uvicorn 서버가 실행 중인지 확인해 주세요.</div>';
+        } finally {
+          loader.style.display = "none";
+        }
+      }
+
+      function renderTrace(traces) {
+        const list = document.getElementById("traceList");
+        list.innerHTML = traces
+          .map((t) => {
+            const replanBadge = t.is_replan ? '<span class="badge replan">재계획</span> ' : "";
+            const statusBadge =
+              t.ok === true
+                ? '<span class="badge ok">OK</span>'
+                : t.ok === false
+                ? '<span class="badge fail">FAIL</span>'
+                : "";
+            const dur = t.duration_ms != null ? ` (${t.duration_ms}ms)` : "";
+            return `
+              <div class="trace-item ${t.is_replan ? "replan-highlight" : ""}">
+                <div>
+                  <span class="badge step">${t.step}</span>
+                  ${replanBadge}${statusBadge}
+                  <strong>${t.event_type}</strong>${dur}
+                </div>
+                <div style="margin-top:4px;">${t.summary}</div>
+              </div>`;
+          })
+          .join("");
+      }
+
+      function renderRecommendations(recs, cond, theaters) {
+        const area = document.getElementById("recArea");
+        if (!recs.length) {
+          area.innerHTML = "";
+          return;
+        }
+        const defaultDate = cond.watch_date || new Date().toISOString().slice(0, 10);
+        const defaultTheater = theaters.length ? theaters[0].name : "";
+        area.innerHTML =
+          "<strong>추천 영화 빠른 저장</strong>" +
+          recs
+            .map((r) => {
+              const start = cond.start_after || r.latest_start_time || "15:00";
+              const end = r.estimated_end_time || "";
+              return `
+                <div class="rec-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div><strong>${r.movie_nm}</strong> (${r.show_tm}분 / 필요 ${r.required_minutes}분)</div>
+                    <button class="btn btn-sm" onclick='quickSavePlan(${JSON.stringify({
+                      movie_nm: r.movie_nm,
+                      watch_date: defaultDate,
+                      start_time: start,
+                      end_time: end,
+                      theater_nm: defaultTheater,
+                    })})'>이 영화 계획에 저장</button>
+                  </div>
+                  <div style="font-size:12px; color:#475569; margin-top:4px;">${r.reason}</div>
+                </div>`;
+            })
+            .join("");
+      }
+
+      async function quickSavePlan(payload) {
+        const res = await fetch(`${API_BASE}/api/plans`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const saved = await res.json();
+        if (saved.overlap_warnings && saved.overlap_warnings.length > 0) {
+          alert("저장 완료! 다만 시간 겹침 안내:\n" + saved.overlap_warnings.map((w) => w.message).join("\n"));
+        } else {
+          alert(`'${saved.movie_nm}' 관람 계획이 저장되었습니다.`);
+        }
+      }
+
+      // ── 계획 관리 CRUD (F3015 ~ F3016) ────────────────────────
+      async function loadPlans() {
+        const res = await fetch(`${API_BASE}/api/plans`);
+        const plans = await res.json();
+        document.getElementById("plansBody").innerHTML = plans
+          .map(
+            (p) => `
+            <tr>
+              <td>${p.plan_id}</td>
+              <td><strong>${p.movie_nm}</strong></td>
+              <td>${p.watch_date}</td>
+              <td>${p.start_time || "-"} ~ ${p.end_time || "-"}</td>
+              <td>${p.theater_nm || "-"}</td>
+              <td>${p.created_at}</td>
+              <td>
+                <button class="btn btn-sm btn-ghost" onclick='editPlan(${JSON.stringify(p)})'>수정</button>
+                <button class="btn btn-sm btn-danger" onclick="deletePlan(${p.plan_id})">삭제</button>
+              </td>
+            </tr>`
+          )
+          .join("");
+      }
+
+      function editPlan(p) {
+        document.getElementById("editPlanId").value = p.plan_id;
+        document.getElementById("planMovieNm").value = p.movie_nm;
+        document.getElementById("planDate").value = p.watch_date;
+        document.getElementById("planStart").value = p.start_time || "";
+        document.getElementById("planEnd").value = p.end_time || "";
+        document.getElementById("planTheater").value = p.theater_nm || "";
+        document.getElementById("savePlanBtn").textContent = "수정 완료";
+        document.getElementById("cancelEditBtn").style.display = "inline-block";
+      }
+
+      function clearPlanForm() {
+        document.getElementById("editPlanId").value = "";
+        document.getElementById("planMovieNm").value = "";
+        document.getElementById("planDate").value = "";
+        document.getElementById("planStart").value = "";
+        document.getElementById("planEnd").value = "";
+        document.getElementById("planTheater").value = "";
+        document.getElementById("savePlanBtn").textContent = "계획 저장";
+        document.getElementById("cancelEditBtn").style.display = "none";
+      }
+
+      async function submitPlan() {
+        const id = document.getElementById("editPlanId").value;
+        const payload = {
+          movie_nm: document.getElementById("planMovieNm").value.trim(),
+          watch_date: document.getElementById("planDate").value,
+          start_time: document.getElementById("planStart").value || null,
+          end_time: document.getElementById("planEnd").value || null,
+          theater_nm: document.getElementById("planTheater").value.trim() || null,
+        };
+        if (!payload.movie_nm || !payload.watch_date) {
+          alert("영화 제목과 관람 날짜는 필수입니다.");
+          return;
+        }
+        const url = id ? `${API_BASE}/api/plans/${id}` : `${API_BASE}/api/plans`;
+        const method = id ? "PUT" : "POST";
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        const alertBox = document.getElementById("planAlert");
+        if (data.overlap_warnings && data.overlap_warnings.length > 0) {
+          alertBox.innerHTML = data.overlap_warnings
+            .map((w) => `<div class="banner warn">⚠️ 저장은 완료되었으나 시간 겹침이 감지되었습니다: ${w.message}</div>`)
+            .join("");
+        } else {
+          alertBox.innerHTML = '<div class="banner" style="background:#dcfce7;color:#166534;">관람 계획이 정상 저장되었습니다.</div>';
+        }
+        clearPlanForm();
+        loadPlans();
+      }
+
+      async function deletePlan(id) {
+        await fetch(`${API_BASE}/api/plans/${id}`, { method: "DELETE" });
+        loadPlans();
+      }
+
+      // ── 실행 로그 조회/삭제 (F3014) ───────────────────────────
+      async function loadLogSessions() {
+        const res = await fetch(`${API_BASE}/api/logs`);
+        const rows = await res.json();
+        document.getElementById("logSessionsBody").innerHTML = rows
+          .map(
+            (r) => `
+            <tr>
+              <td><strong>${r.session_id}</strong></td>
+              <td>${r.event_count}</td>
+              <td>${r.replan_count}회</td>
+              <td>${r.last_event_at}</td>
+              <td>
+                <button class="btn btn-sm" onclick="viewSessionLogs('${r.session_id}')">상세</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteSessionLogs('${r.session_id}')">삭제</button>
+              </td>
+            </tr>`
+          )
+          .join("");
+      }
+
+      async function viewSessionLogs(sid) {
+        const res = await fetch(`${API_BASE}/api/logs/${sid}`);
+        const events = await res.json();
+        document.getElementById("logDetailBox").innerHTML = events
+          .map(
+            (ev) => `
+            <div class="trace-item ${ev.event_type === "replan" ? "replan-highlight" : ""}">
+              <div><strong>#${ev.seq} [${ev.step}] ${ev.event_type}</strong> <span style="color:#64748b;font-size:11px;">${ev.created_at}</span></div>
+              <pre style="margin:4px 0 0; font-size:12px; white-space:pre-wrap;">${JSON.stringify(ev.payload, null, 2)}</pre>
+            </div>`
+          )
+          .join("");
+      }
+
+      async function deleteSessionLogs(sid) {
+        await fetch(`${API_BASE}/api/logs/${sid}`, { method: "DELETE" });
+        document.getElementById("logDetailBox").innerHTML = "";
+        loadLogSessions();
+      }
+    </script>
+  </body>
+</html>
